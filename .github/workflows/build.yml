@@ -9,16 +9,27 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: Check signing key
+        env:
+          KEY: ${{ secrets.KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/namaz.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/namaz.jks" -alias namaz -storepass "$PASS" | grep -q "SHA1: 5D:06:1A:49:C7:A8:AC:0A:C6:2D:B5:04:7B:DB:E0:4C:C1:29:36:ED"
       - name: Create the app
         run: |
           npx --yes create-expo-app@latest namaz --template blank
-          cp App.js logic.js duas.js namaz/
+          cp App.js logic.js duas.js sync.js google-services.json namaz/
           cd namaz
-          npx expo install adhan expo-location expo-notifications @react-native-async-storage/async-storage react-native-safe-area-context
-          node -e "const f=require('./app.json');const e=f.expo;e.name='Namaz';e.android={...e.android,package:'com.shahroz.namaz',permissions:['android.permission.SCHEDULE_EXACT_ALARM']};require('fs').writeFileSync('app.json',JSON.stringify(f,null,2))"
+          npx expo install adhan expo-location expo-notifications @react-native-async-storage/async-storage react-native-safe-area-context @react-native-firebase/app @react-native-firebase/auth @react-native-firebase/firestore @react-native-google-signin/google-signin
+          node -e "const f=require('./app.json');const e=f.expo;e.name='Namaz';e.android={...e.android,package:'com.shahroz.namaz',permissions:['android.permission.SCHEDULE_EXACT_ALARM'],googleServicesFile:'./google-services.json'};e.plugins=[...new Set([...(e.plugins||[]),'@react-native-firebase/app','@react-native-firebase/auth'])];require('fs').writeFileSync('app.json',JSON.stringify(f,null,2))"
           npx expo prebuild --platform android
       - name: Build
-        run: cd namaz/android && ./gradlew assembleRelease
+        env:
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          cd namaz/android
+          ./gradlew assembleRelease -Pandroid.injected.signing.store.file="$RUNNER_TEMP/namaz.jks" -Pandroid.injected.signing.store.password="$PASS" -Pandroid.injected.signing.key.alias=namaz -Pandroid.injected.signing.key.password="$PASS"
       - uses: actions/upload-artifact@v4
         with:
           name: namaz-apk
