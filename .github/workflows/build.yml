@@ -1,0 +1,25 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Create the app
+        run: |
+          npx --yes create-expo-app@latest namaz --template blank
+          cp App.js logic.js duas.js namaz/
+          cd namaz
+          npx expo install adhan expo-location expo-notifications @react-native-async-storage/async-storage react-native-safe-area-context
+          node -e "const f=require('./app.json');const e=f.expo;e.name='Namaz';e.android={...e.android,package:'com.shahroz.namaz',permissions:['android.permission.SCHEDULE_EXACT_ALARM']};require('fs').writeFileSync('app.json',JSON.stringify(f,null,2))"
+          npx expo prebuild --platform android
+      - name: Build
+        run: cd namaz/android && ./gradlew assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: namaz-apk
+          path: namaz/android/app/build/outputs/apk/release/app-release.apk
