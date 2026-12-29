@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as N from 'expo-notifications';
 import { windows, record, status, key, addDays, NAMES } from './logic';
+import { useCloud } from './sync';
 import { DUAS, NAMAZ, MULK } from './duas';
 
 N.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
@@ -42,6 +43,8 @@ export default function App() {
   const [dua, setDua] = useState('');
   const [meaning, setMeaning] = useState('');
   const [link, setLink] = useState('');
+
+  const cloud = useCloud(s, setS);
 
   useEffect(() => {
     (async () => {
@@ -147,6 +150,12 @@ export default function App() {
           {MULK.map((v, i) => <Text key={i} style={st.ar}>{v} ({i + 1})</Text>)}
         </>}
         {tab === 'Settings' && <>
+          <View style={st.dua}>
+            <Text style={st.big}>Backup</Text>
+            <Text style={st.text}>{cloud.user ? cloud.user.email : 'Data mehfooz rakhne ke liye sign in karein.'}</Text>
+            {!!cloud.message && <Text style={st.dim}>{cloud.message}</Text>}
+            {cloud.user ? <><Chip label="Dobara sync karein" onPress={cloud.login} /><Chip label="Sign out" onPress={cloud.logout} /></> : <Chip label="Google se sign in" onPress={cloud.login} />}
+          </View>
           <Text style={st.big}>Asr time</Text>
           <View style={st.row}><Chip label="Hanafi" on={s.hanafi} onPress={() => setS({ ...s, hanafi: true })} /><Chip label="Shafi'i, Maliki, Hanbali" on={!s.hanafi} onPress={() => setS({ ...s, hanafi: false })} /></View>
           <Text style={st.big}>Remind me before time ends</Text>
