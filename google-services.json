@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "994801632395",
+    "project_id": "namaz-app-a1f73",
+    "storage_bucket": "namaz-app-a1f73.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:994801632395:android:409a3af139b1235559408e",
+        "android_client_info": {
+          "package_name": "com.shahroz.namaz"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "994801632395-6n8iulmlfhp0g6pesdibn8ndv4ga0ugi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.shahroz.namaz",
+            "certificate_hash": "5d061a49c7a8ac0ac62db5047bdbe04cc12936ed"
+          }
+        },
+        {
+          "client_id": "994801632395-04pkvv6o4m5aa94vgt2kk2i4moj0mest.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAw7OxNcUF8G5TFHkSzjvKwn-LVJZs4WfI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "994801632395-04pkvv6o4m5aa94vgt2kk2i4moj0mest.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
