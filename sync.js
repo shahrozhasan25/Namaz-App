@@ -32,8 +32,8 @@ export function useCloud(s, setS) {
         return { ...(cloud ? merge(mine, cloud) : mine), owner: u.uid };
       });
       setMessage('Backup on hai.');
-    } catch {
-      setMessage('Backup se connect nahi ho saka. Internet check karein.');
+    } catch (e) {
+      setMessage(`Backup se connect nahi ho saka: ${e.code ?? e.message}`);
     }
   };
 
@@ -41,7 +41,7 @@ export function useCloud(s, setS) {
 
   useEffect(() => {
     if (!user || !s || ready.current !== user.uid || s.owner !== user.uid) return;
-    setDoc(doc(getFirestore(), 'users', user.uid), pick(s)).catch(() => setMessage('Backup save nahi hua.'));
+    setDoc(doc(getFirestore(), 'users', user.uid), pick(s)).catch(e => setMessage(`Backup save nahi hua: ${e.code ?? e.message}`));
   }, [s]);
 
   const login = async () => {
