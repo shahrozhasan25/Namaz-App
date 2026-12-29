@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View, StyleSheet, AppState } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, Linking, StatusBar, StyleSheet, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
@@ -41,6 +41,7 @@ export default function App() {
   const [filter, setFilter] = useState('All');
   const [dua, setDua] = useState('');
   const [meaning, setMeaning] = useState('');
+  const [link, setLink] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -76,9 +77,20 @@ export default function App() {
 
   return (
     <SafeAreaProvider><SafeAreaView style={st.page}>
-      <View style={st.row}>{['Today', 'Record', 'Namaz', 'Duas', 'Mulk', 'Settings'].map(t => <Chip key={t} label={t} on={tab === t} onPress={() => setTab(t)} />)}</View>
+      <StatusBar barStyle="light-content" backgroundColor="#0b1f27" />
+      <View style={st.header}><Text style={st.big}>{tab === 'Today' ? 'Namaz' : tab}</Text><Chip label="⚙" on={tab === 'Settings'} onPress={() => setTab('Settings')} /></View>
       <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
         {tab === 'Today' && <>
+          {(() => {
+            const all = [...windows(base, s), ...windows(addDays(base, 1), s)];
+            const cur = all.find(w => now >= w.start && now < w.end), next = all.find(w => w.start > now);
+            const w = cur || next, mins = Math.ceil(((cur ? w.end : w.start) - now) / 60000);
+            return <View style={st.hero}>
+              <Text style={st.heroSmall}>{cur ? 'Abhi ka waqt' : 'Agli namaz'}</Text>
+              <Text style={st.heroBig}>{w.name}</Text>
+              <Text style={st.heroSmall}>{Math.floor(mins / 60)}h {mins % 60}m {cur ? 'baqi' : 'mein'}</Text>
+            </View>;
+          })()}
           <View style={st.row}>
             <Chip label="Previous" onPress={() => setOffset(offset - 1)} />
             <Text style={st.text}>{offset === 0 ? 'Today' : day.toDateString()}</Text>
@@ -91,10 +103,9 @@ export default function App() {
               <View key={w.name} style={[st.dua, live && st.live]}>
                 <Text style={st.big}>{w.name}: <Text style={[st.text, { color: COLOR[v] || '#f2f6f5' }]}>{label}</Text></Text>
                 <Text style={st.dim}>{time(w.start)} to {time(w.end)}</Text>
-                {now >= w.start && <View style={st.row}>
-                  <Chip label="Prayed" on={v === 'prayed'} onPress={() => mark(w.name, 'prayed')} />
-                  {now >= w.end && <Chip label="Qaza" on={v === 'qaza'} onPress={() => mark(w.name, 'qaza')} />}
-                  <Chip label="Duas" onPress={() => { setFilter(w.name); setTab('Duas'); }} />
+                {now >= w.start && <View style={[st.row, { justifyContent: 'flex-start', paddingHorizontal: 0 }]}>
+                  {(live || v === 'prayed') && <Chip label="✓ Prayed" on={v === 'prayed'} onPress={() => mark(w.name, 'prayed')} />}
+                  {now >= w.end && v !== 'prayed' && <Chip label="Qaza parh li" on={v === 'qaza'} onPress={() => mark(w.name, 'qaza')} />}
                 </View>}
               </View>
             );
@@ -117,10 +128,12 @@ export default function App() {
           <View style={st.row}>{['All', ...NAMES].map(n => <Chip key={n} label={n} on={filter === n} onPress={() => setFilter(n)} />)}</View>
           <TextInput style={st.input} multiline placeholder="Apni dua likhein" placeholderTextColor="#9dbcc2" value={dua} onChangeText={setDua} />
           <TextInput style={st.input} multiline placeholder="Tarjuma (optional)" placeholderTextColor="#9dbcc2" value={meaning} onChangeText={setMeaning} />
-          <Chip label={filter === 'All' ? 'Har namaz ke liye add karein' : `${filter} ke liye add karein`} onPress={() => { if (!dua.trim()) return; setS({ ...s, custom: [...custom, { id: Date.now(), prayer: filter, text: dua.trim(), meaning: meaning.trim() }] }); setDua(''); setMeaning(''); }} />
+          <TextInput style={st.input} autoCapitalize="none" placeholder="Social media link (optional)" placeholderTextColor="#9dbcc2" value={link} onChangeText={setLink} />
+          <Chip label={filter === 'All' ? 'Har namaz ke liye add karein' : `${filter} ke liye add karein`} onPress={() => { if (!dua.trim() && !link.trim()) return; setS({ ...s, custom: [...custom, { id: Date.now(), prayer: filter, text: dua.trim(), meaning: meaning.trim(), link: link.trim() }] }); setDua(''); setMeaning(''); setLink(''); }} />
           {custom.filter(c => filter === 'All' || c.prayer === 'All' || c.prayer === filter).map(c => <View key={c.id} style={st.dua}>
             <Text style={st.dim}>{c.prayer === 'All' ? 'Har namaz ke baad' : `${c.prayer} ke baad`}</Text>
             <Text style={st.ar}>{c.text}</Text>{!!c.meaning && <Text style={st.text}>{c.meaning}</Text>}
+            {!!c.link && <Chip label="Link kholein" onPress={() => Linking.openURL(c.link.startsWith('http') ? c.link : `https://${c.link}`).catch(() => {})} />}
             <Chip label="Delete" onPress={() => setS({ ...s, custom: custom.filter(x => x.id !== c.id) })} />
           </View>)}
           {DUAS.map(block)}
@@ -141,18 +154,23 @@ export default function App() {
           <Text style={st.dim}>{s.located ? 'Using your location.' : 'Using Karachi. Allow location and reopen the app for your own times.'}</Text>
         </>}
       </ScrollView>
+      <View style={st.nav}>{[['Today', '🕌'], ['Record', '📊'], ['Namaz', '📖'], ['Duas', '🤲'], ['Mulk', '🌙']].map(([n, icon]) =>
+        <Pressable key={n} onPress={() => setTab(n)} style={st.navItem}><Text style={{ fontSize: 22, opacity: tab === n ? 1 : 0.45 }}>{icon}</Text><Text style={{ color: tab === n ? '#e8c46a' : '#9dbcc2', fontSize: 12 }}>{n}</Text></Pressable>)}</View>
     </SafeAreaView></SafeAreaProvider>
   );
 }
 
 const st = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#0f2a33' },
+  page: { flex: 1, backgroundColor: '#0b1f27' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, justifyContent: 'center', alignItems: 'center' },
   chip: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#3d6672' },
   on: { backgroundColor: '#e8c46a', borderColor: '#e8c46a' }, onText: { color: '#0f2a33', fontWeight: '700' },
-  card: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: '#24505c' },
-  live: { borderLeftWidth: 4, borderLeftColor: '#e8c46a', backgroundColor: '#173a45' },
-  dua: { paddingVertical: 16, gap: 10, borderBottomWidth: 1, borderColor: '#24505c' },
+  card: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 18, marginBottom: 10, borderRadius: 16, backgroundColor: '#12303a' },
+  live: { borderWidth: 2, borderColor: '#e8c46a' },
+  dua: { padding: 16, gap: 8, marginBottom: 12, borderRadius: 16, backgroundColor: '#12303a' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 8 },
+  hero: { backgroundColor: '#e8c46a', borderRadius: 22, padding: 22, marginVertical: 8 }, heroSmall: { color: '#0b1f27', fontSize: 15 }, heroBig: { color: '#0b1f27', fontSize: 38, fontWeight: '800' },
+  nav: { flexDirection: 'row', backgroundColor: '#12303a', paddingVertical: 8 }, navItem: { flex: 1, alignItems: 'center' },
   tr: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: '#24505c' }, td: { flex: 1, color: '#f2f6f5', textAlign: 'center' },
   input: { borderWidth: 1, borderColor: '#3d6672', borderRadius: 10, padding: 12, marginBottom: 8, color: '#f2f6f5' },
   text: { color: '#f2f6f5', fontSize: 16 }, dim: { color: '#9dbcc2', marginVertical: 6 },
