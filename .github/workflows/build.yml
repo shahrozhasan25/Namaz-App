@@ -24,6 +24,7 @@ jobs:
           npx expo install adhan expo-location expo-notifications @react-native-async-storage/async-storage react-native-safe-area-context @react-native-firebase/app @react-native-firebase/auth @react-native-firebase/firestore @react-native-google-signin/google-signin
           node -e "const f=require('./app.json');const e=f.expo;e.name='Namaz';e.android={...e.android,package:'com.shahroz.namaz',permissions:['android.permission.SCHEDULE_EXACT_ALARM'],googleServicesFile:'./google-services.json'};e.plugins=[...new Set([...(e.plugins||[]),'@react-native-firebase/app','@react-native-firebase/auth'])];require('fs').writeFileSync('app.json',JSON.stringify(f,null,2))"
           npx expo prebuild --platform android
+          echo "project.ext { set('react-native', [versions: [firebase: [bom: '34.19.0']]]) }" >> android/build.gradle
       - name: Build
         env:
           PASS: ${{ secrets.KEYSTORE_PASSWORD }}
