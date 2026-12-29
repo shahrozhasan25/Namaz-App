@@ -12,15 +12,18 @@ export function windows(date, { lat, lng, hanafi }) {
   return NAMES.map((name, i) => ({ name, start: s[i], end: e[i] }));
 }
 
-// Missed = time ended since install and not marked as prayed or made up
-export function missed(state, now) {
+export function status(s, d, w, now) {
+  const v = s.log[key(d)]?.[w.name];
+  if (v) return v === 'qaza' ? 'qaza' : 'prayed';
+  return w.end <= now && w.end >= s.since ? 'missed' : '';
+}
+export function record(s, now, period) {
   const today = addDays(now, 0);
-  const from = { week: addDays(today, -((today.getDay() + 6) % 7)), month: new Date(now.getFullYear(), now.getMonth(), 1), year: new Date(now.getFullYear(), 0, 1), total: new Date(0) };
-  const out = { week: 0, month: 0, year: 0, total: 0 };
-  for (let d = addDays(new Date(state.since), -1); d <= today; d = addDays(d, 1))
-    for (const w of windows(d, state)) {
-      if (w.end > now || w.end.getTime() < state.since || state.log[key(d)]?.[w.name]) continue;
-      for (const k in out) if (d >= from[k]) out[k]++;
-    }
-  return out;
+  const from = period === 'Week' ? addDays(today, -((today.getDay() + 6) % 7)) : new Date(now.getFullYear(), period === 'Month' ? now.getMonth() : 0, 1, 12);
+  const days = [], sum = Object.fromEntries(NAMES.map(n => [n, { prayed: 0, missed: 0, qaza: 0 }]));
+  for (let d = from; d <= today; d = addDays(d, 1)) {
+    const list = windows(d, s).map(w => { const v = status(s, d, w, now); if (v) sum[w.name][v]++; return v; });
+    days.push({ d, list });
+  }
+  return { days, sum };
 }

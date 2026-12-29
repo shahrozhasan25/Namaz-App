@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View, StyleSheet, AppState } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, StyleSheet, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as N from 'expo-notifications';
-import { windows, missed, key, addDays } from './logic';
-import { DUAS } from './duas';
+import { windows, record, status, key, addDays, NAMES } from './logic';
+import { DUAS, NAMAZ, MULK } from './duas';
 
 N.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
 
@@ -22,8 +22,14 @@ const schedule = s => (queue = queue.then(async () => {
       await N.scheduleNotificationAsync({ content: { title: `${w.name} ends in ${s.before} minutes`, body: 'Pray now if you have not yet.' }, trigger: { type: N.SchedulableTriggerInputTypes.DATE, date, channelId: 'namaz' } });
     }
   }
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(new Date(), i), date = new Date(d);
+    date.setHours(s.mulkHour ?? 22, 0, 0, 0);
+    if (date > new Date() && !s.mulk?.[key(d)]) await N.scheduleNotificationAsync({ content: { title: 'Surah Mulk', body: 'Sone se pehle Surah Mulk parh lein.' }, trigger: { type: N.SchedulableTriggerInputTypes.DATE, date, channelId: 'namaz' } });
+  }
 }).catch(console.warn));
 
+const COLOR = { prayed: '#8fd6a5', qaza: '#e8c46a', missed: '#ff9b87' };
 const time = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export default function App() {
@@ -31,6 +37,10 @@ export default function App() {
   const [tab, setTab] = useState('Today');
   const [offset, setOffset] = useState(0);
   const [now, setNow] = useState(new Date());
+  const [period, setPeriod] = useState('Week');
+  const [filter, setFilter] = useState('All');
+  const [dua, setDua] = useState('');
+  const [meaning, setMeaning] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -57,14 +67,17 @@ export default function App() {
 
   if (!s) return <View style={st.page} />;
   const base = now < windows(now, s)[0].start ? addDays(now, -1) : now; // Isha runs past midnight
-  const day = addDays(base, offset), count = missed(s, now);
-  const toggle = n => setS({ ...s, log: { ...s.log, [key(day)]: { ...s.log[key(day)], [n]: !s.log[key(day)]?.[n] } } });
+  const day = addDays(base, offset), custom = s.custom ?? [];
+  const rec = tab === 'Record' ? record(s, now, period) : null;
+  const mark = (n, v) => setS({ ...s, log: { ...s.log, [key(day)]: { ...s.log[key(day)], [n]: status(s, day, { name: n }, now) === v ? false : v } } });
+  const block = (d, i) => <View key={i} style={st.dua}><Text style={st.dim}>{d.when}</Text><Text style={st.ar}>{d.ar}</Text><Text style={st.ur}>{d.ur}</Text><Text style={st.text}>{d.en}</Text></View>;
+  const mulkDay = key(base), nights = n => Array.from({ length: n }, (_, i) => key(addDays(base, -i))).filter(k => s.mulk?.[k]).length;
   const Chip = ({ label, on, onPress }) => <Pressable onPress={onPress} style={[st.chip, on && st.on]}><Text style={[st.text, on && st.onText]}>{label}</Text></Pressable>;
 
   return (
     <SafeAreaProvider><SafeAreaView style={st.page}>
-      <View style={st.row}>{['Today', 'Missed', 'Duas', 'Settings'].map(t => <Chip key={t} label={t} on={tab === t} onPress={() => setTab(t)} />)}</View>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <View style={st.row}>{['Today', 'Record', 'Namaz', 'Duas', 'Mulk', 'Settings'].map(t => <Chip key={t} label={t} on={tab === t} onPress={() => setTab(t)} />)}</View>
+      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
         {tab === 'Today' && <>
           <View style={st.row}>
             <Chip label="Previous" onPress={() => setOffset(offset - 1)} />
@@ -72,22 +85,54 @@ export default function App() {
             <Chip label="Next" onPress={() => setOffset(Math.min(0, offset + 1))} />
           </View>
           {windows(day, s).map(w => {
-            const done = s.log[key(day)]?.[w.name], live = now >= w.start && now < w.end;
-            const status = done ? 'Prayed' : now >= w.end ? 'Missed' : live ? `${Math.ceil((w.end - now) / 60000)} min left` : 'Upcoming';
+            const v = status(s, day, w, now), live = now >= w.start && now < w.end;
+            const label = { prayed: 'Prayed', qaza: 'Qaza parhi', missed: 'Missed' }[v] || (live ? `${Math.ceil((w.end - now) / 60000)} min left` : 'Upcoming');
             return (
-              <Pressable key={w.name} disabled={now < w.start} onPress={() => toggle(w.name)} style={[st.card, live && st.live]}>
-                <View><Text style={st.big}>{w.name}</Text><Text style={st.dim}>{time(w.start)} to {time(w.end)}</Text></View>
-                <Text style={[st.text, done && { color: '#8fd6a5' }, status === 'Missed' && { color: '#ff9b87' }]}>{status}</Text>
-              </Pressable>
+              <View key={w.name} style={[st.dua, live && st.live]}>
+                <Text style={st.big}>{w.name}: <Text style={[st.text, { color: COLOR[v] || '#f2f6f5' }]}>{label}</Text></Text>
+                <Text style={st.dim}>{time(w.start)} to {time(w.end)}</Text>
+                {now >= w.start && <View style={st.row}>
+                  <Chip label="Prayed" on={v === 'prayed'} onPress={() => mark(w.name, 'prayed')} />
+                  {now >= w.end && <Chip label="Qaza" on={v === 'qaza'} onPress={() => mark(w.name, 'qaza')} />}
+                  <Chip label="Duas" onPress={() => { setFilter(w.name); setTab('Duas'); }} />
+                </View>}
+              </View>
             );
           })}
-          <Text style={st.dim}>Tap a prayer to mark it. For a qaza you made up, go back to that day and tap it.</Text>
         </>}
-        {tab === 'Missed' && [['This week', 'week'], ['This month', 'month'], ['This year', 'year'], ['All time', 'total']].map(([l, k]) =>
-          <View key={k} style={st.card}><Text style={st.text}>{l}</Text><Text style={st.big}>{count[k]}</Text></View>)}
-        {tab === 'Duas' && DUAS.map((d, i) => <View key={i} style={st.dua}>
-          <Text style={st.dim}>{d.when}</Text><Text style={st.ar}>{d.ar}</Text><Text style={st.ur}>{d.ur}</Text><Text style={st.text}>{d.en}</Text>
-        </View>)}
+        {rec && <>
+          <View style={st.row}>{['Week', 'Month', 'Year'].map(p => <Chip key={p} label={p} on={period === p} onPress={() => setPeriod(p)} />)}</View>
+          {[['Namaz', 'Prayed', 'Missed', 'Qaza'], ...NAMES.map(n => [n, rec.sum[n].prayed, rec.sum[n].missed, rec.sum[n].qaza]), ['Total', ...['prayed', 'missed', 'qaza'].map(k => NAMES.reduce((a, n) => a + rec.sum[n][k], 0))]].map((r, i) =>
+            <View key={i} style={st.tr}>{r.map((c, j) => <Text key={j} style={[st.td, j === 0 && { flex: 1.5 }]}>{c}</Text>)}</View>)}
+          {period !== 'Year' && <>
+            <Text style={st.dim}>✓ parhi, ✗ missed (baqi), Q qaza parhi</Text>
+            {[{ head: true }, ...rec.days].map((r, i) => <View key={i} style={st.tr}>
+              <Text style={[st.td, { flex: 1.5 }]}>{r.head ? 'Date' : `${r.d.getDate()}/${r.d.getMonth() + 1}`}</Text>
+              {r.head ? NAMES.map(n => <Text key={n} style={st.td}>{n.slice(0, 3)}</Text>) : r.list.map((v, j) => <Text key={j} style={[st.td, { color: COLOR[v] }]}>{{ prayed: '✓', missed: '✗', qaza: 'Q' }[v] || '-'}</Text>)}
+            </View>)}
+          </>}
+        </>}
+        {tab === 'Namaz' && NAMAZ.map(block)}
+        {tab === 'Duas' && <>
+          <View style={st.row}>{['All', ...NAMES].map(n => <Chip key={n} label={n} on={filter === n} onPress={() => setFilter(n)} />)}</View>
+          <TextInput style={st.input} multiline placeholder="Apni dua likhein" placeholderTextColor="#9dbcc2" value={dua} onChangeText={setDua} />
+          <TextInput style={st.input} multiline placeholder="Tarjuma (optional)" placeholderTextColor="#9dbcc2" value={meaning} onChangeText={setMeaning} />
+          <Chip label={filter === 'All' ? 'Har namaz ke liye add karein' : `${filter} ke liye add karein`} onPress={() => { if (!dua.trim()) return; setS({ ...s, custom: [...custom, { id: Date.now(), prayer: filter, text: dua.trim(), meaning: meaning.trim() }] }); setDua(''); setMeaning(''); }} />
+          {custom.filter(c => filter === 'All' || c.prayer === 'All' || c.prayer === filter).map(c => <View key={c.id} style={st.dua}>
+            <Text style={st.dim}>{c.prayer === 'All' ? 'Har namaz ke baad' : `${c.prayer} ke baad`}</Text>
+            <Text style={st.ar}>{c.text}</Text>{!!c.meaning && <Text style={st.text}>{c.meaning}</Text>}
+            <Chip label="Delete" onPress={() => setS({ ...s, custom: custom.filter(x => x.id !== c.id) })} />
+          </View>)}
+          {DUAS.map(block)}
+        </>}
+        {tab === 'Mulk' && <>
+          <Chip label={s.mulk?.[mulkDay] ? '✓ Aaj raat parh li' : 'Parh li? Tick karein'} on={!!s.mulk?.[mulkDay]} onPress={() => setS({ ...s, mulk: { ...s.mulk, [mulkDay]: !s.mulk?.[mulkDay] } })} />
+          <Text style={st.dim}>Pichle 7 din: {nights(7)}/7, pichle 30 din: {nights(30)}/30</Text>
+          <Text style={st.dim}>Reminder ka time</Text>
+          <View style={st.row}>{[21, 22, 23].map(h => <Chip key={h} label={`${h - 12} PM`} on={(s.mulkHour ?? 22) === h} onPress={() => setS({ ...s, mulkHour: h })} />)}</View>
+          <Text style={st.ar}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
+          {MULK.map((v, i) => <Text key={i} style={st.ar}>{v} ({i + 1})</Text>)}
+        </>}
         {tab === 'Settings' && <>
           <Text style={st.big}>Asr time</Text>
           <View style={st.row}><Chip label="Hanafi" on={s.hanafi} onPress={() => setS({ ...s, hanafi: true })} /><Chip label="Shafi'i, Maliki, Hanbali" on={!s.hanafi} onPress={() => setS({ ...s, hanafi: false })} /></View>
@@ -108,6 +153,8 @@ const st = StyleSheet.create({
   card: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: '#24505c' },
   live: { borderLeftWidth: 4, borderLeftColor: '#e8c46a', backgroundColor: '#173a45' },
   dua: { paddingVertical: 16, gap: 10, borderBottomWidth: 1, borderColor: '#24505c' },
+  tr: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: '#24505c' }, td: { flex: 1, color: '#f2f6f5', textAlign: 'center' },
+  input: { borderWidth: 1, borderColor: '#3d6672', borderRadius: 10, padding: 12, marginBottom: 8, color: '#f2f6f5' },
   text: { color: '#f2f6f5', fontSize: 16 }, dim: { color: '#9dbcc2', marginVertical: 6 },
   big: { color: '#f2f6f5', fontSize: 22, fontWeight: '700' },
   ar: { color: '#e8c46a', fontSize: 26, lineHeight: 46, textAlign: 'right', writingDirection: 'rtl' },
